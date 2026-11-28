@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台北市交通事故：常見事故統計分析（示範版面）</title>
+    <style>
+        body { margin: 0; background: #f4f6f9; font-family: "Microsoft JhengHei", Arial, sans-serif; color: #191919; }
+        header { padding: 14px 22px; background: #1a252f; color: #fff; }
+        header h1 { margin: 0; font-size: 19px; }
+        header p { margin: 4px 0 0 0; font-size: 13px; color: #c9d3dd; }
+        main { padding: 18px 22px 40px 22px; }
+
+        .filter-bar {
+            display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end;
+            background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
+            padding: 12px 14px; margin-bottom: 16px;
+        }
+        .filter-bar .fg { display: flex; flex-direction: column; gap: 3px; }
+        .filter-bar label { font-size: 12px; font-weight: bold; color: #444; }
+        .filter-bar select {
+            padding: 5px 8px; border: 1px solid #ccc; border-radius: 5px;
+            font-size: 13px; background: #fff; min-width: 130px;
+        }
+        .filter-bar button {
+            border: none; border-radius: 5px; padding: 7px 16px;
+            font-size: 13px; font-weight: bold; cursor: pointer; color: #fff;
+        }
+        #btnApply { background: #0275d8; }
+        #btnApply:hover { background: #025aa5; }
+        #btnReset { background: #6c757d; }
+        #btnReset:hover { background: #5a6268; }
+        #statusBox { font-size: 13px; color: #555; margin-left: 4px; align-self: center; }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>📊 台北市交通事故：常見事故統計分析（2016–2025）</h1>
+        <p>示範版面：選擇條件後點擊「套用篩選」，下方統計會跟著更新。篩選規則與熱點地圖相同。</p>
+    </header>
+
+    <main>
+        <div class="filter-bar">
+            <div class="fg"><label for="selYear">📅 發生年份</label>
+                <select id="selYear">
+                    <option value="ALL">全部年份 (2016–2025)</option>
+                    <option value="2025">2025 年</option><option value="2024">2024 年</option>
+                    <option value="2023">2023 年</option><option value="2022">2022 年</option>
+                    <option value="2021">2021 年</option><option value="2020">2020 年</option>
+                    <option value="2019">2019 年</option><option value="2018">2018 年</option>
+                    <option value="2017">2017 年</option><option value="2016">2016 年</option>
+                </select></div>
+            <div class="fg"><label for="selDistrict">📍 行政區域</label><select id="selDistrict"></select></div>
+            <div class="fg"><label for="selVehicle">🛵 交通工具（第一當事人）</label><select id="selVehicle"></select></div>
+            <div class="fg"><label for="selPeriod">⏰ 發生時段</label><select id="selPeriod"></select></div>
+            <div class="fg"><label for="selWeather">🌦️ 天候狀況</label><select id="selWeather"></select></div>
+            <div class="fg"><label for="selCategory">🚨 事故類別</label>
+                <select id="selCategory">
+                    <option value="ALL">全部 (A1 + A2)</option>
+                    <option value="A1">僅 A1（死亡）</option>
+                    <option value="A2">僅 A2（受傷）</option>
+                </select></div>
+            <button type="button" id="btnApply">套用篩選</button>
+            <button type="button" id="btnReset">清除重設</button>
+            <span id="statusBox"></span>
+        </div>
+
+        <div id="statsPanel"></div>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="accident_stats.js"></script>
+    <script src="stats_panel.js"></script>
+    <script>
+        window.ACCIDENT_DATA_BY_YEAR = window.ACCIDENT_DATA_BY_YEAR || {};
+        var ALL_YEARS = ['2016','2017','2018','2019','2020','2021','2022','2023','2024','2025'];
+        var LABELS = AccidentStats.LABELS;
+
+        // 下拉選單選項直接用 accident_stats.js 的標籤，索引與資料一致
+        function fillSelect(id, allText, labels) {
+            var sel = document.getElementById(id);
+            sel.innerHTML = '<option value="ALL">' + allText + '</option>' +
+                labels.map(function (l, i) { return '<option value="' + i + '">' + l + '</option>'; }).join('');
+        }
+        fillSelect('selDistrict', '全台北市（12 區）', LABELS.district);
+        fillSelect('selVehicle', '全部交通工具', LABELS.vehicle);
+        fillSelect('selPeriod', '全時段（24 小時）', LABELS.period);
+        fillSelect('selWeather', '全部天候狀況', LABELS.weather);
+
+        // 依需要載入 data_20xx.js（與熱點地圖用同一份資料）
+        function loadYear(yr) {
+            return new Promise(function (resolve, reject) {
+                if (window.ACCIDENT_DATA_BY_YEAR[yr]) { resolve(window.ACCIDENT_DATA_BY_YEAR[yr]); return; }
+                var s = document.createElement('script');
+                s.src = 'data_' + yr + '.js';
+                s.onload = function () { resolve(window.ACCIDENT_DATA_BY_YEAR[yr] || []); };
+                s.onerror = function () { reject(new Error('無法載入 data_' + yr + '.js')); };
+                document.body.appendChild(s);
+            });
+        }
+
+        function getFilters() {
+            return {
+                year: document.getElementById('selYear').value,
+                district: document.getElementById('selDistrict').value,
+                vehicle: document.getElementById('selVehicle').value,
+                period: document.getElementById('selPeriod').value,
+                weather: document.getElementById('selWeather').value,
+                category: document.getElementById('selCategory').value
+            };
+        }
+
+        async function applyFilter() {
+            var status = document.getElementById('statusBox');
+            var f = getFilters();
+            var years = f.year === 'ALL' ? ALL_YEARS : [f.year];
+            var dataset = [];
+            try {
+                for (var i = 0; i < years.length; i++) {
+                    if (!window.ACCIDENT_DATA_BY_YEAR[years[i]]) {
+                        status.textContent = '⏳ 正在載入 ' + years[i] + ' 年資料 (' + (i + 1) + '/' + years.length + ')…';
+                    }
+                    dataset = dataset.concat(await loadYear(years[i]));
+                }
+            } catch (err) {
+                status.textContent = '⚠️ 資料檔載入失敗，請確認 data_20xx.js 與本頁放在同一個資料夾。';
+                return;
+            }
+            var filtered = AccidentStats.filterRows(dataset, f);
+            AccidentStats.publish(filtered, dataset, f);
+            status.textContent = '符合條件：' + filtered.length.toLocaleString('zh-TW') + ' 件事故';
+        }
+
+        StatsPanel.mount(document.getElementById('statsPanel'));
+        document.getElementById('btnApply').addEventListener('click', applyFilter);
+        document.getElementById('btnReset').addEventListener('click', function () {
+            ['selYear', 'selDistrict', 'selVehicle', 'selPeriod', 'selWeather', 'selCategory']
+                .forEach(function (id) { document.getElementById(id).value = 'ALL'; });
+            document.getElementById('statusBox').textContent = '';
+            AccidentStats.reset();
+        });
+    </script>
+</body>
+</html>
