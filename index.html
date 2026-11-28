@@ -90,6 +90,7 @@
     <script>
         window.ACCIDENT_DATA_BY_YEAR = {};
         var ALL_YEARS = ['2016','2017','2018','2019','2020','2021','2022','2023','2024','2025'];
+        var syncChannel = new BroadcastChannel('taipei_accident_sync');
 
         var map = L.map('map').setView([25.0478, 121.5319], 12);
         L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP8/default/GoogleMapsCompatible/{z}/{y}/{x}', {
@@ -114,7 +115,6 @@
             iconSize: [17, 17], iconAnchor: [8, 8]
         });
 
-        // 動態按需載入指定年份的 JS 檔案（每個僅約 2.5 MB）
         function loadYearScript(yr) {
             return new Promise(function(resolve, reject) {
                 if (window.ACCIDENT_DATA_BY_YEAR[yr]) {
@@ -134,7 +134,7 @@
             if (currentClusterLayer) { map.removeLayer(currentClusterLayer); currentClusterLayer = null; }
         }
 
-        async function runFilter() {
+        async function runFilter(isFromSync) {
             var statusBox = document.getElementById('statusBox');
             var yrVal = document.getElementById('selYear').value;
             var distVal = document.getElementById('selDistrict').value;
@@ -144,6 +144,21 @@
             var catVal = document.getElementById('selCategory').value;
             var showHeat = document.getElementById('chkHeatmap').checked;
             var showMarkers = document.getElementById('chkMarkers').checked;
+
+            // 只有使用者直接在地圖點擊篩選時，才廣播通知圖表網頁
+            if (!isFromSync) {
+                syncChannel.postMessage({
+                    action: 'APPLY',
+                    filters: {
+                        year: yrVal,
+                        district: distVal,
+                        vehicle: vehVal,
+                        period: perVal,
+                        weather: weaVal,
+                        category: catVal
+                    }
+                });
+            }
 
             var targetYears = (yrVal === 'ALL') ? ALL_YEARS : [yrVal];
             var dataset = [];
@@ -227,8 +242,7 @@
             statusBox.innerHTML = statusMsg;
         }
 
-        document.getElementById('btnApply').addEventListener('click', runFilter);
-        document.getElementById('btnReset').addEventListener('click', function() {
+        function resetAll(isFromSync) {
             document.getElementById('selYear').value = 'ALL';
             document.getElementById('selDistrict').value = 'ALL';
             document.getElementById('selVehicle').value = 'ALL';
@@ -239,7 +253,30 @@
             document.getElementById('chkMarkers').checked = true;
             clearLayers();
             document.getElementById('statusBox').innerHTML = '💡 已重設條件，請重新選擇並點擊<b>「套用篩選」</b>。';
-        });
+            if (!isFromSync) {
+                syncChannel.postMessage({ action: 'RESET' });
+            }
+        }
+
+        // 監聽來自統計圖表網頁的連動指令（雙向同步）
+        syncChannel.onmessage = function(event) {
+            var msg = event.data;
+            if (!msg) return;
+            if (msg.action === 'APPLY' && msg.filters) {
+                document.getElementById('selYear').value = msg.filters.year;
+                document.getElementById('selDistrict').value = msg.filters.district;
+                document.getElementById('selVehicle').value = msg.filters.vehicle;
+                document.getElementById('selPeriod').value = msg.filters.period;
+                document.getElementById('selWeather').value = msg.filters.weather;
+                document.getElementById('selCategory').value = msg.filters.category;
+                runFilter(true);
+            } else if (msg.action === 'RESET') {
+                resetAll(true);
+            }
+        };
+
+        document.getElementById('btnApply').addEventListener('click', function() { runFilter(false); });
+        document.getElementById('btnReset').addEventListener('click', function() { resetAll(false); });
     </script>
 </body>
 </html>
