@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>台北市交通事故：常見事故統計分析（示範版面）</title>
+    <title>台北市交通事故：常見事故統計分析（2016–2025）</title>
     <style>
         body { margin: 0; background: #f4f6f9; font-family: "Microsoft JhengHei", Arial, sans-serif; color: #191919; }
         header { padding: 14px 22px; background: #1a252f; color: #fff; }
@@ -36,7 +36,7 @@
 <body>
     <header>
         <h1>📊 台北市交通事故：常見事故統計分析（2016–2025）</h1>
-        <p>示範版面：選擇條件後點擊「套用篩選」，下方統計會跟著更新。篩選規則與熱點地圖相同。</p>
+        <p>已與上方熱點地圖同步：在地圖選擇條件並點擊「套用篩選」，下方統計圖表會自動跟著更新。</p>
     </header>
 
     <main>
@@ -75,8 +75,8 @@
         window.ACCIDENT_DATA_BY_YEAR = window.ACCIDENT_DATA_BY_YEAR || {};
         var ALL_YEARS = ['2016','2017','2018','2019','2020','2021','2022','2023','2024','2025'];
         var LABELS = AccidentStats.LABELS;
+        var syncChannel = new BroadcastChannel('taipei_accident_sync');
 
-        // 下拉選單選項直接用 accident_stats.js 的標籤，索引與資料一致
         function fillSelect(id, allText, labels) {
             var sel = document.getElementById(id);
             sel.innerHTML = '<option value="ALL">' + allText + '</option>' +
@@ -87,7 +87,6 @@
         fillSelect('selPeriod', '全時段（24 小時）', LABELS.period);
         fillSelect('selWeather', '全部天候狀況', LABELS.weather);
 
-        // 依需要載入 data_20xx.js（與熱點地圖用同一份資料）
         function loadYear(yr) {
             return new Promise(function (resolve, reject) {
                 if (window.ACCIDENT_DATA_BY_YEAR[yr]) { resolve(window.ACCIDENT_DATA_BY_YEAR[yr]); return; }
@@ -110,9 +109,15 @@
             };
         }
 
-        async function applyFilter() {
+        async function applyFilter(isFromSync) {
             var status = document.getElementById('statusBox');
             var f = getFilters();
+
+            // 只有使用者直接在本頁點擊篩選時，才廣播通知地圖網頁
+            if (!isFromSync) {
+                syncChannel.postMessage({ action: 'APPLY', filters: f });
+            }
+
             var years = f.year === 'ALL' ? ALL_YEARS : [f.year];
             var dataset = [];
             try {
@@ -131,14 +136,36 @@
             status.textContent = '符合條件：' + filtered.length.toLocaleString('zh-TW') + ' 件事故';
         }
 
-        StatsPanel.mount(document.getElementById('statsPanel'));
-        document.getElementById('btnApply').addEventListener('click', applyFilter);
-        document.getElementById('btnReset').addEventListener('click', function () {
+        function resetAll(isFromSync) {
             ['selYear', 'selDistrict', 'selVehicle', 'selPeriod', 'selWeather', 'selCategory']
                 .forEach(function (id) { document.getElementById(id).value = 'ALL'; });
             document.getElementById('statusBox').textContent = '';
             AccidentStats.reset();
-        });
+            if (!isFromSync) {
+                syncChannel.postMessage({ action: 'RESET' });
+            }
+        }
+
+        // 監聽來自地圖網頁的連動指令（收到條件後自動更新下拉選單並重畫圖表）
+        syncChannel.onmessage = function (event) {
+            var msg = event.data;
+            if (!msg) return;
+            if (msg.action === 'APPLY' && msg.filters) {
+                document.getElementById('selYear').value = msg.filters.year;
+                document.getElementById('selDistrict').value = msg.filters.district;
+                document.getElementById('selVehicle').value = msg.filters.vehicle;
+                document.getElementById('selPeriod').value = msg.filters.period;
+                document.getElementById('selWeather').value = msg.filters.weather;
+                document.getElementById('selCategory').value = msg.filters.category;
+                applyFilter(true);
+            } else if (msg.action === 'RESET') {
+                resetAll(true);
+            }
+        };
+
+        StatsPanel.mount(document.getElementById('statsPanel'));
+        document.getElementById('btnApply').addEventListener('click', function () { applyFilter(false); });
+        document.getElementById('btnReset').addEventListener('click', function () { resetAll(false); });
     </script>
 </body>
 </html>
