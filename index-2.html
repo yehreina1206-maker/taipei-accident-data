@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台北市交通事故熱點與多條件分析地圖 (2016–2025)</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.css" />
+    <style>
+        html, body, #map { height: 100%; width: 100%; margin: 0; padding: 0; }
+        .filter-panel {
+            position: fixed; top: 15px; right: 15px; z-index: 1000;
+            background: rgba(255, 255, 255, 0.96); padding: 15px 17px;
+            border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,0.22);
+            width: 280px; font-family: "Microsoft JhengHei", Arial, sans-serif;
+            font-size: 13px; color: #333; max-height: 92vh; overflow-y: auto;
+        }
+        .filter-panel h3 {
+            margin: 0 0 10px 0; font-size: 15px; color: #1a252f;
+            border-bottom: 2px solid #0275d8; padding-bottom: 6px;
+        }
+        .filter-group { margin-bottom: 9px; }
+        .filter-group label { display: block; font-weight: bold; margin-bottom: 3px; color: #444; font-size: 12px; }
+        .filter-group select {
+            width: 100%; padding: 5px 8px; border: 1px solid #ccc;
+            border-radius: 5px; font-size: 13px; background-color: #fff;
+        }
+        .layer-toggles {
+            background: #f8f9fa; padding: 8px 10px; border-radius: 6px;
+            border: 1px solid #e9ecef; margin: 10px 0;
+        }
+        .layer-toggles label {
+            display: flex; align-items: center; gap: 6px; margin-bottom: 5px;
+            cursor: pointer; font-weight: bold;
+        }
+        .layer-toggles label:last-child { margin-bottom: 0; }
+        .btn-row { display: flex; gap: 8px; margin-top: 10px; }
+        .btn-apply {
+            flex: 2; background-color: #0275d8; color: white; border: none;
+            padding: 8px; border-radius: 5px; font-weight: bold; cursor: pointer; font-size: 13px;
+        }
+        .btn-apply:hover { background-color: #025aa5; }
+        .btn-reset {
+            flex: 1; background-color: #6c757d; color: white; border: none;
+            padding: 8px; border-radius: 5px; cursor: pointer; font-size: 13px;
+        }
+        .btn-reset:hover { background-color: #5a6268; }
+        .status-box {
+            margin-top: 10px; padding: 8px; background: #eef6fc;
+            border-left: 4px solid #0275d8; border-radius: 4px; font-size: 12px; line-height: 1.5;
+        }
+     
+        html, body { height: auto; min-height: 100%; }
+        #map { height: 650px; }
+        .filter-panel { position: static; width: auto; max-height: none; margin: 12px; box-sizing: border-box; }
+        #stats-section { padding: 16px; font-family: Arial, sans-serif; }
+        .sp-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,420px),1fr)) !important; }
+    </style>
+</head>
+<body>
+
+
+    <div class="filter-panel" id="filterPanel">
+        <h3>🔍 交通事故條件篩選器</h3>
+        <div class="filter-group"><label>📅 發生年份</label><select id="selYear"><option value="ALL">全部年份 (2016–2025)</option><option value="2025">2025 年</option><option value="2024">2024 年</option><option value="2023">2023 年</option><option value="2022">2022 年</option><option value="2021">2021 年</option><option value="2020">2020 年</option><option value="2019">2019 年</option><option value="2018">2018 年</option><option value="2017">2017 年</option><option value="2016">2016 年</option></select></div>
+        <div class="filter-group"><label>📍 行政區域</label><select id="selDistrict"><option value="ALL">全台北市（全部 12 區）</option><option value="0">中山區</option><option value="1">中正區</option><option value="2">信義區</option><option value="3">內湖區</option><option value="4">北投區</option><option value="5">南港區</option><option value="6">士林區</option><option value="7">大同區</option><option value="8">大安區</option><option value="9">文山區</option><option value="10">松山區</option><option value="11">萬華區</option></select></div>
+        <div class="filter-group"><label>🛵 交通工具（第一當事人）</label><select id="selVehicle"><option value="ALL">全部交通工具</option><option value="0">機車</option><option value="1">小客車</option><option value="2">大客／貨車</option><option value="3">慢車／自行車</option><option value="4">行人</option><option value="5">其他／未知</option></select></div>
+        <div class="filter-group"><label>⏰ 發生時段</label><select id="selPeriod"><option value="ALL">全時段（24 小時）</option><option value="0">清晨 (04-06時)</option><option value="1">上午通勤 (07-11時)</option><option value="2">下午 (12-16時)</option><option value="3">傍晚尖峰 (17-19時)</option><option value="4">夜間深夜 (20-03時)</option></select></div>
+        <div class="filter-group"><label>🌦️ 天候狀況</label><select id="selWeather"><option value="ALL">全部天候狀況</option><option value="0">晴</option><option value="1">陰</option><option value="2">雨</option><option value="3">其他／未知</option></select></div>
+        <div class="filter-group">
+            <label>🚨 事故類別</label>
+            <select id="selCategory">
+                <option value="ALL">全部類別 (A1 死亡 + A2 受傷)</option>
+                <option value="A1">僅 A1 類（死亡事故）</option>
+                <option value="A2">僅 A2 類（受傷事故）</option>
+            </select>
+        </div>
+        <div class="layer-toggles">
+            <label><input type="checkbox" id="chkHeatmap" checked> 🔥 顯示事故熱度圖</label>
+            <label><input type="checkbox" id="chkMarkers" checked> 📌 顯示詳細資訊點（含街景）</label>
+        </div>
+        <div class="btn-row">
+            <button type="button" class="btn-apply" id="btnApply">套用篩選</button>
+            <button type="button" class="btn-reset" id="btnReset">清除重設</button>
+        </div>
+        <div class="status-box" id="statusBox">
+            💡 系統已就緒！請選擇條件後點擊<b>「套用篩選」</b>。
+        </div>
+    </div>
+
+    <div id="map"></div>
+    <section id="stats-section"><h2>事故統計分析</h2><div id="statsPanel"></div></section>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
+    <script src="accident_stats.js"></script>
+    <script src="stats_panel.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.heat/0.2.0/leaflet-heat.js"></script>
+
+    <script>
+        window.ACCIDENT_DATA_BY_YEAR = {};
+        var ALL_YEARS = ['2016','2017','2018','2019','2020','2021','2022','2023','2024','2025'];
+
+        var map = L.map('map').setView([25.0478, 121.5319], 12);
+        L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP8/default/GoogleMapsCompatible/{z}/{y}/{x}', {
+            attribution: '&copy; <a href="https://maps.nlsc.gov.tw/">國土測繪中心 (NLSC)</a>'
+        }).addTo(map);
+
+        var panel = document.getElementById('filterPanel');
+        L.DomEvent.disableClickPropagation(panel);
+        L.DomEvent.disableScrollPropagation(panel);
+
+        var currentHeatLayer = null;
+        var currentClusterLayer = null;
+
+        var blueIcon = L.divIcon({
+            className: 'custom-div-icon',
+            html: "<div style='background-color:#2b8cbe;width:12px;height:12px;border-radius:50%;border:2px solid white;box-shadow:0 0 3px rgba(0,0,0,0.5);'></div>",
+            iconSize: [14, 14], iconAnchor: [7, 7]
+        });
+        var redIcon = L.divIcon({
+            className: 'custom-div-icon',
+            html: "<div style='background-color:#e34a33;width:15px;height:15px;border-radius:50%;border:2px solid white;box-shadow:0 0 5px rgba(0,0,0,0.7);'></div>",
+            iconSize: [17, 17], iconAnchor: [8, 8]
+        });
+
+        // 動態按需載入指定年份的 JS 檔案（每個僅約 2.5 MB）
+        function loadYearScript(yr) {
+            return new Promise(function(resolve, reject) {
+                if (window.ACCIDENT_DATA_BY_YEAR[yr]) {
+                    resolve(window.ACCIDENT_DATA_BY_YEAR[yr]);
+                    return;
+                }
+                var script = document.createElement('script');
+                script.src = 'data_' + yr + '.js';
+                script.onload = function() { resolve(window.ACCIDENT_DATA_BY_YEAR[yr] || []); };
+                script.onerror = function() { reject(new Error('無法載入 data_' + yr + '.js')); };
+                document.body.appendChild(script);
+            });
+        }
+
+        function clearLayers() {
+            if (currentHeatLayer) { map.removeLayer(currentHeatLayer); currentHeatLayer = null; }
+            if (currentClusterLayer) { map.removeLayer(currentClusterLayer); currentClusterLayer = null; }
+        }
+
+        var filterVersion = 0;
+        StatsPanel.mount(document.getElementById("statsPanel"));
+        async function runFilter() {
+            var version = ++filterVersion;
+            var statusBox = document.getElementById('statusBox');
+            var yrVal = document.getElementById('selYear').value;
+            var distVal = document.getElementById('selDistrict').value;
+            var vehVal = document.getElementById('selVehicle').value;
+            var perVal = document.getElementById('selPeriod').value;
+            var weaVal = document.getElementById('selWeather').value;
+            var catVal = document.getElementById('selCategory').value;
+            var showHeat = document.getElementById('chkHeatmap').checked;
+            var showMarkers = document.getElementById('chkMarkers').checked;
+
+            var targetYears = (yrVal === 'ALL') ? ALL_YEARS : [yrVal];
+            var dataset = [];
+
+            try {
+                for (var i = 0; i < targetYears.length; i++) {
+                    var y = targetYears[i];
+                    if (!window.ACCIDENT_DATA_BY_YEAR[y]) {
+                        statusBox.innerHTML = '⏳ 正在載入 <b>' + y + ' 年</b>資料 (' + (i + 1) + '/' + targetYears.length + ')...';
+                    }
+                    var yrRows = await loadYearScript(y);
+                    if (version !== filterVersion) return;
+                    dataset = dataset.concat(yrRows);
+                }
+            } catch (err) {
+                if (version !== filterVersion) return;
+                statusBox.innerHTML = '<span style="color:#d9534f;">⚠️ 資料檔載入失敗，請確認所有 data_20xx.js 與 index.html 放在同一個資料夾內。</span>';
+                return;
+            }
+
+            if (version !== filterVersion) return;
+            var filters = {year: yrVal, district: distVal, vehicle: vehVal,
+                           period: perVal, weather: weaVal, category: catVal};
+            var filtered = AccidentStats.filterRows(dataset, filters);
+            AccidentStats.publish(filtered, dataset, filters);
+
+            clearLayers();
+
+            var count = filtered.length;
+            var statusMsg = '符合條件：<b>' + count.toLocaleString() + '</b> 件事故';
+
+            if (showHeat && count > 0) {
+                var heatPoints = filtered.map(function(r) { return [r[0], r[1]]; });
+                var rad = count < 500 ? 15 : (count < 5000 ? 13 : 10);
+                currentHeatLayer = L.heatLayer(heatPoints, { radius: rad, blur: 15, minOpacity: 0.35 }).addTo(map);
+            }
+
+            if (showMarkers && count > 0) {
+                if (count > 35000) {
+                    statusMsg += '<br><span style="color:#d9534f;">⚠️ 符合筆數超過 35,000 筆（目前 ' + count.toLocaleString() + ' 筆），請先縮小「年份」或「行政區」再勾選顯示資訊點。</span>';
+                } else {
+                    var cluster = L.markerClusterGroup({ chunkedLoading: true, chunkInterval: 100 });
+                    var markers = [];
+                    for (var k = 0; k < count; k++) {
+                        var item = filtered[k];
+                        var m = L.marker([item[0], item[1]], { icon: item[7] === 1 ? redIcon : blueIcon });
+                        m._accData = item;
+                        m.on('click', function(e) {
+                            var d = e.target._accData;
+                            var titleColor = d[7] === 1 ? '#d9534f' : '#337ab7';
+                            var titleText = d[7] === 1 ? 'A1 死亡事故' : 'A2 受傷事故';
+                            var gmap = 'https://www.google.com/maps/search/?api=1&query=' + d[0] + ',' + d[1];
+                            var street = 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' + d[0] + ',' + d[1];
+                            var html = '<div style="font-family:Arial;font-size:13px;width:245px;line-height:1.5;">' +
+                                       '<h4 style="margin:0 0 5px 0;color:' + titleColor + ';">' + titleText + ' (' + d[8] + ')</h4>' +
+                                       '<b>時間：</b>' + d[9] + '<br>' +
+                                       '<b>地點：</b>' + d[10] + '<br>' +
+                                       '<b>第一當事者：</b>' + d[11] + '<br>' +
+                                       '<hr style="margin:5px 0;border:0.5px solid #eee;">' +
+                                       '<b>天候／路型：</b>' + d[12] + '<br>' +
+                                       '<b>主要肇因：</b><span style="color:#c9302c;font-weight:bold;">' + d[13] + '</span><br>' +
+                                       '<hr style="margin:5px 0;border:0.5px solid #eee;">' +
+                                       '<a href="' + gmap + '" target="_blank" style="color:#0275d8;font-weight:bold;text-decoration:none;">📍 Google Maps</a> | ' +
+                                       '<a href="' + street + '" target="_blank" style="color:#5cb85c;text-decoration:none;">👀 實景街景</a>' +
+                                       '</div>';
+                            L.popup({ maxWidth: 270 })
+                             .setLatLng(e.target.getLatLng())
+                             .setContent(html)
+                             .openOn(map);
+                        });
+                        markers.push(m);
+                    }
+                    cluster.addLayers(markers);
+                    map.addLayer(cluster);
+                    currentClusterLayer = cluster;
+                }
+            }
+
+            statusBox.innerHTML = statusMsg;
+        }
+
+        document.getElementById('btnApply').addEventListener('click', runFilter);
+        document.getElementById('btnReset').addEventListener('click', function() {
+            ++filterVersion;
+            AccidentStats.reset();
+            document.getElementById('selYear').value = 'ALL';
+            document.getElementById('selDistrict').value = 'ALL';
+            document.getElementById('selVehicle').value = 'ALL';
+            document.getElementById('selPeriod').value = 'ALL';
+            document.getElementById('selWeather').value = 'ALL';
+            document.getElementById('selCategory').value = 'ALL';
+            document.getElementById('chkHeatmap').checked = true;
+            document.getElementById('chkMarkers').checked = true;
+            clearLayers();
+            document.getElementById('statusBox').innerHTML = '💡 已重設條件，請重新選擇並點擊<b>「套用篩選」</b>。';
+        });
+    </script>
+<script src="municipal_analysis.js"></script>
+</body>
+</html>
