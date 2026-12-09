@@ -220,8 +220,12 @@
                                        '<b>天候／路型：</b>' + d[12] + '<br>' +
                                        '<b>主要肇因：</b><span style="color:#c9302c;font-weight:bold;">' + d[13] + '</span><br>' +
                                        '<hr style="margin:5px 0;border:0.5px solid #eee;">' +
-                                       '<a href="' + gmap + '" target="_blank" style="color:#0275d8;font-weight:bold;text-decoration:none;">📍 Google Maps</a> | ' +
-                                       '<a href="' + street + '" target="_blank" style="color:#5cb85c;text-decoration:none;">👀 實景街景</a>' +
+                                       '<a href="' + gmap + '" target="_blank" rel="noopener noreferrer" ' +
+                                       'onclick="window.open(this.href, \'_blank\', \'noopener,noreferrer\'); return false;" ' +
+                                       'style="color:#0275d8;font-weight:bold;text-decoration:none;">📍 Google Maps</a> | ' +
+                                       '<a href="' + street + '" target="_blank" rel="noopener noreferrer" ' +
+                                       'onclick="window.open(this.href, \'_blank\', \'noopener,noreferrer\'); return false;" ' +
+                                       'style="color:#5cb85c;text-decoration:none;">👀 實景街景</a>' +
                                        '</div>';
                             L.popup({ maxWidth: 270 })
                              .setLatLng(e.target.getLatLng())
