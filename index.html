@@ -227,6 +227,17 @@
                                        'onclick="window.open(this.href, \'_blank\', \'noopener,noreferrer\'); return false;" ' +
                                        'style="color:#5cb85c;text-decoration:none;">👀 實景街景</a>' +
                                        '</div>';
+                            if (window.self !== window.top) {
+                                // 被嵌在 Wix 等外部頁面裡：Google 連結會被擋，改成座標與完整地圖連結
+                                html = html.replace(/<a [^>]*href="https:\/\/www\.google\.com\/maps[\s\S]*?<\/a>(\s*\|\s*)?/g, '');
+                                html += '<div style="background:#fff8e1;border:1px solid #ffe082;border-radius:4px;' +
+                                        'padding:6px 8px;margin-top:4px;font-size:12px;line-height:1.5;">' +
+                                        '⚠️ 在嵌入頁面中無法開啟 Google 地圖。<br>' +
+                                        '座標：<b>' + d[0] + ', ' + d[1] + '</b>（可複製到 Google 地圖搜尋）<br>' +
+                                        '<a href="https://yehreina1206-maker.github.io/taipei-accident-data/" ' +
+                                        'target="_blank" rel="noopener noreferrer" style="color:#0275d8;">' +
+                                        '🔗 開啟完整地圖（可使用街景）</a></div>';
+                            }
                             L.popup({ maxWidth: 270 })
                              .setLatLng(e.target.getLatLng())
                              .setContent(html)
